@@ -19,6 +19,7 @@
 #include "sharedCollision/Footprint.h"
 #include "sharedCollision/Intersect3d.h"
 #include "sharedFoundation/Os.h"
+#include "sharedFoundation/Clock.h"
 #include "sharedGame/AiDebugString.h"
 #include "sharedGame/SlopeEffectProperty.h"
 #include "sharedLog/Log.h"
@@ -29,6 +30,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 
 using namespace Scripting;
 
@@ -36,6 +38,61 @@ namespace AiMovementWaypointNamespace
 {
 	// Consecutive refused steps before a calm mounted patrol warps to its waypoint.
 	int const cms_mountedPatrolStuckLimit = 30;
+
+	// Diagnostic state only: at most one start/end pair per movement per 10 seconds.
+	// Entries live only as long as their movement; no retained rider/object pointers.
+	struct PatrolAvoidanceLog
+	{
+		PatrolAvoidanceLog() : started(0.0), lastLogged(-10.0), suppressed(0), active(false), logged(false) {}
+		double started;
+		double lastLogged;
+		unsigned int suppressed;
+		bool active;
+		bool logged;
+	};
+	typedef std::map<AiMovementWaypoint const *, PatrolAvoidanceLog> PatrolAvoidanceLogs;
+	PatrolAvoidanceLogs s_patrolAvoidanceLogs;
+
+	void logPatrolAvoidStart(AiMovementWaypoint const * movement, AICreatureController const * controller, AiLocation const & obstacle)
+	{
+		if (!controller->getCalmMountedPatrolMount())
+			return;
+		PatrolAvoidanceLog & entry = s_patrolAvoidanceLogs[movement];
+		double const now = Clock::getCurrentTime();
+		entry.started = now;
+		entry.active = true;
+		entry.logged = now - entry.lastLogged >= 10.0;
+		if (!entry.logged)
+		{
+			++entry.suppressed;
+			return;
+		}
+		CreatureObject const * const rider = controller->getCreature();
+		Vector const from = rider->getPosition_w();
+		Object const * const object = obstacle.getObject();
+		char const * const name = object ? object->getObjectTemplateName() : nullptr;
+		LOG("npc_mount_squad", ("event=avoidStart rider=%s x=%.1f z=%.1f obstacle=%s template=%s suppressed=%u",
+			rider->getNetworkId().getValueString().c_str(), from.x, from.z,
+			obstacle.getObjectId().getValueString().c_str(), name ? name : "unknown", entry.suppressed));
+		entry.lastLogged = now;
+		entry.suppressed = 0;
+	}
+
+	void logPatrolAvoidEnd(AiMovementWaypoint const * movement, AICreatureController const * controller)
+	{
+		PatrolAvoidanceLogs::iterator const found = s_patrolAvoidanceLogs.find(movement);
+		if (found == s_patrolAvoidanceLogs.end() || !found->second.active)
+			return;
+		PatrolAvoidanceLog & entry = found->second;
+		entry.active = false;
+		if (!entry.logged || !controller->getCalmMountedPatrolMount())
+			return;
+		CreatureObject const * const rider = controller->getCreature();
+		Vector const from = rider->getPosition_w();
+		LOG("npc_mount_squad", ("event=avoidEnd rider=%s x=%.1f z=%.1f seconds=%.3f suppressed=%u",
+			rider->getNetworkId().getValueString().c_str(), from.x, from.z,
+			std::max(0.0, Clock::getCurrentTime() - entry.started), entry.suppressed));
+	}
 }
 
 using namespace AiMovementWaypointNamespace;
@@ -147,6 +204,7 @@ AiMovementWaypoint::AiMovementWaypoint( AICreatureController * controller, Archi
 
 AiMovementWaypoint::~AiMovementWaypoint()
 {
+	s_patrolAvoidanceLogs.erase(this);
 }
 
 // ----------------------------------------------------------------------
@@ -171,6 +229,7 @@ void AiMovementWaypoint::alter ( float time )
 
 void AiMovementWaypoint::refresh( void )
 {
+	logPatrolAvoidEnd(this, m_controller);
 	AiMovementBase::refresh();
 	CHANGE_STATE( AiMovementWaypoint::stateWaiting );
 }
@@ -295,6 +354,7 @@ AiStateResult AiMovementWaypoint::stateMoving ( float time )
 
 	if (findObstacle())
 	{
+		logPatrolAvoidStart(this, m_controller, m_obstacleLocation);
 		return triggerAvoiding();
 	}
 
@@ -367,6 +427,7 @@ AiStateResult AiMovementWaypoint::stateAvoiding ( float time )
 
 AiStateResult AiMovementWaypoint::triggerWaiting ( void )
 {
+	logPatrolAvoidEnd(this, m_controller);
 	CHANGE_STATE( AiMovementWaypoint::stateWaiting );
 
 	return ASR_Done;
@@ -398,6 +459,7 @@ AiStateResult AiMovementWaypoint::triggerAvoiding ( void )
 
 AiStateResult AiMovementWaypoint::triggerDoneAvoiding ( void )
 {
+	logPatrolAvoidEnd(this, m_controller);
 	m_obstacleLocation = AiLocation();
 	m_avoidanceLocation = AiLocation();
 
