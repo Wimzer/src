@@ -53,7 +53,9 @@
 #include "sharedFoundation/FormattedString.h"
 #include "sharedFoundation/Os.h"
 #include "sharedGame/AiDebugString.h"
+#include "sharedGame/GameObjectTypes.h"
 #include "sharedGame/SharedCreatureObjectTemplate.h"
+#include "sharedGame/SharedObjectTemplate.h"
 #include "sharedUtility/Location.h"
 #include "sharedLog/Log.h"
 #include "sharedNetworkMessages/AIDebuggingMessages.h"
@@ -1513,8 +1515,11 @@ void AICreatureController::moveCreature( CellProperty const * newCell, Vector co
 		CreatureObject const * const mount = getCalmMountedPatrolMount();
 		float const moveRadius = mount ? std::max(getCreatureRadius(), mount->getRadius()) : 0.05f;
 		CanMoveResult result = CollisionWorld::canMove(getCreature(),inNewPosition,moveRadius,false,true,false);
+		// Vehicles keep stock HitObstacle acceptance; animal patrols still refuse it.
+		bool const strictMountedRefusal = mount
+			&& !GameObjectTypes::isTypeOf(mount->getGameObjectType(), SharedObjectTemplate::GOT_vehicle);
 
-		if((result == CMR_MoveOK) || (!mount && result == CMR_HitObstacle))
+		if((result == CMR_MoveOK) || (!strictMountedRefusal && result == CMR_HitObstacle))
 		{
 			m_stuckCounter = 0;
 		}
