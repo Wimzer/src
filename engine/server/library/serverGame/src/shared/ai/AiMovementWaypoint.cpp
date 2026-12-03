@@ -609,9 +609,9 @@ float AiMovementWaypoint::getDesiredSpeed ( void ) const
 			result = creatureOwner->getWalkSpeed() * computeMovementModifier(creatureOwner);
 			if (m_controller->getCalmMountedPatrolMount() && std::isfinite(result) && result > 0.0f)
 			{
-				// User-selected steady headroom: the mount walks at 75% of the slowest
+				// User-selected steady headroom: the mount walks at 90% of the slowest
 				// of itself and both escorts, so the escorts keep pace easily. When the
-				// escorts cannot be confirmed, keep walking at 75% of the mount's own
+				// escorts cannot be confirmed, keep walking at 90% of the mount's own
 				// pace rather than stopping the patrol.
 				float slowest = result;
 				CreatureObject * escort1 = nullptr;
@@ -629,7 +629,7 @@ float AiMovementWaypoint::getDesiredSpeed ( void ) const
 						&& std::isfinite(limit1) && std::isfinite(limit2))
 						slowest = std::min(slowest, std::min(limit1, limit2));
 				}
-				result = 0.75f * slowest;
+				result = 0.9f * slowest;
 			}
 		}
 	}
