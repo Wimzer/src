@@ -610,24 +610,30 @@ float AiMovementWaypoint::getDesiredSpeed ( void ) const
 			if (m_controller->getCalmMountedPatrolMount() && std::isfinite(result) && result > 0.0f)
 			{
 				// User-selected steady headroom: the mount walks at 75% of the slowest
-				// of itself and both escorts, so the escorts keep pace easily. When the
+				// of itself and every escort, so the escorts keep pace easily. When the
 				// escorts cannot be confirmed, keep walking at 75% of the mount's own
 				// pace rather than stopping the patrol.
 				float slowest = result;
-				CreatureObject * escort1 = nullptr;
-				CreatureObject * escort2 = nullptr;
-				if (m_controller->getCalmPatrolEscorts(escort1, escort2))
+				std::vector<CreatureObject *> escorts;
+				if (m_controller->getCalmPatrolEscorts(escorts))
 				{
-					float const walk1 = escort1->getWalkSpeed();
-					float const walk2 = escort2->getWalkSpeed();
-					float const modifier1 = computeMovementModifier(escort1);
-					float const modifier2 = computeMovementModifier(escort2);
-					float const limit1 = walk1 * modifier1;
-					float const limit2 = walk2 * modifier2;
-					if (std::isfinite(walk1) && walk1 > 0.0f && std::isfinite(walk2) && walk2 > 0.0f
-						&& std::isfinite(modifier1) && modifier1 > 0.0f && std::isfinite(modifier2) && modifier2 > 0.0f
-						&& std::isfinite(limit1) && std::isfinite(limit2))
-						slowest = std::min(slowest, std::min(limit1, limit2));
+					float candidate = slowest;
+					bool valid = true;
+					for (CreatureObject * escort : escorts)
+					{
+						float const walk = escort->getWalkSpeed();
+						float const modifier = computeMovementModifier(escort);
+						float const limit = walk * modifier;
+						if (!std::isfinite(walk) || walk <= 0.0f || !std::isfinite(modifier)
+							|| modifier <= 0.0f || !std::isfinite(limit))
+						{
+							valid = false;
+							break;
+						}
+						candidate = std::min(candidate, limit);
+					}
+					if (valid)
+						slowest = candidate;
 				}
 				result = 0.75f * slowest;
 			}

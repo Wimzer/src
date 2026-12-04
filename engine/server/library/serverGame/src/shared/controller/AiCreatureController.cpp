@@ -1424,10 +1424,9 @@ float AICreatureController::getPatrolNavigationRadius() const
 
 // ----------------------------------------------------------------------
 
-bool AICreatureController::getCalmPatrolEscorts(CreatureObject *& escort1, CreatureObject *& escort2) const
+bool AICreatureController::getCalmPatrolEscorts(std::vector<CreatureObject *> & escorts) const
 {
-	escort1 = nullptr;
-	escort2 = nullptr;
+	escorts.clear();
 	if (!getCalmMountedPatrolMount())
 		return false;
 
@@ -1452,20 +1451,30 @@ bool AICreatureController::getCalmPatrolEscorts(CreatureObject *& escort1, Creat
 	int state = -1;
 	int epoch = 0;
 	int generation = 0;
+	int expectedCount = 3; // Legacy two-escort profiles have no memberCount objvar.
 	std::vector<NetworkId> members;
-	// Existing script contract: PATROLLING=2; members[0/1/2]=leader/escorts.
+	// Script-owned roster: PATROLLING=2; members[0]=leader, remaining slots escorts.
+	// MAX_ROLE_COUNT=9 in squad_state.java; no separate native membership cache.
 	if (!coordinatorVars.getItem("npcMountSquad.coordinator.profile", coordinatorProfile) || coordinatorProfile != profile
 		|| !coordinatorVars.getItem("npcMountSquad.coordinator.state", state) || state != 2
 		|| !coordinatorVars.getItem("npcMountSquad.coordinator.epoch", epoch) || epoch <= 0
 		|| !coordinatorVars.getItem("npcMountSquad.coordinator.generation", generation) || generation <= 0
-		|| !coordinatorVars.getItem("npcMountSquad.coordinator.members", members) || members.size() != 3
-		|| members[0] != leader->getNetworkId() || !members[1].isValid() || !members[2].isValid()
-		|| members[0] == members[1] || members[0] == members[2] || members[1] == members[2])
+		|| (coordinatorVars.hasItem("npcMountSquad.coordinator.memberCount")
+			&& !coordinatorVars.getItem("npcMountSquad.coordinator.memberCount", expectedCount))
+		|| expectedCount < 2 || expectedCount > 9
+		|| !coordinatorVars.getItem("npcMountSquad.coordinator.members", members)
+		|| members.size() != static_cast<size_t>(expectedCount)
+		|| members[0] != leader->getNetworkId())
 		return false;
 
-	CreatureObject * escorts[2] = {nullptr, nullptr};
-	for (int role = 0; role < 3; ++role)
+	std::vector<CreatureObject *> validated;
+	for (int role = 0; role < static_cast<int>(members.size()); ++role)
 	{
+		if (!members[role].isValid())
+			return false;
+		for (int previous = 0; previous < role; ++previous)
+			if (members[previous] == members[role])
+				return false;
 		CreatureObject const * member = leader;
 		if (role != 0)
 		{
@@ -1480,7 +1489,7 @@ bool AICreatureController::getCalmPatrolEscorts(CreatureObject *& escort1, Creat
 			AICreatureController const * const controller = asAiCreatureController(escort->getController());
 			if (!controller || controller->isRetreating())
 				return false;
-			escorts[role - 1] = escort;
+			validated.push_back(escort);
 			member = escort;
 		}
 
@@ -1500,9 +1509,8 @@ bool AICreatureController::getCalmPatrolEscorts(CreatureObject *& escort1, Creat
 			return false;
 	}
 
-	// Publish only a complete, current pair. Never retain these pointers or a cap.
-	escort1 = escorts[0];
-	escort2 = escorts[1];
+	// Publish only the complete current roster. Never retain pointers or a cap.
+	escorts.swap(validated);
 	return true;
 }
 

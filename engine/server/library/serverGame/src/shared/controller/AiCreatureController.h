@@ -18,6 +18,7 @@
 #include "sharedFoundation/MessageQueue.h"
 #include "sharedGame/SharedCreatureObjectTemplate.h"
 #include "sharedUtility/Location.h"
+#include <vector>
 
 //----------------------------------------------------------------------
 
@@ -123,7 +124,7 @@ public:
 	// Navigation only: never use this footprint for combat/follow separation.
 	CreatureObject const * getCalmMountedPatrolMount() const;
 	float                getPatrolNavigationRadius() const;
-	bool                 getCalmPatrolEscorts(CreatureObject *& escort1, CreatureObject *& escort2) const;
+	bool                 getCalmPatrolEscorts(std::vector<CreatureObject *> & escorts) const;
 
 	// ----------
 
