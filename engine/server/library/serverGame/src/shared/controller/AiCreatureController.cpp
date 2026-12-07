@@ -1467,11 +1467,18 @@ bool AICreatureController::getCalmPatrolEscorts(std::vector<CreatureObject *> & 
 		|| members[0] != leader->getNetworkId())
 		return false;
 
+	bool const patrolSite = coordinatorVars.hasItem("npcMountPatrol.site");
 	std::vector<CreatureObject *> validated;
 	for (int role = 0; role < static_cast<int>(members.size()); ++role)
 	{
 		if (!members[role].isValid())
+		{
+			// Sites retain stable identity slots after escort deaths. Scripts
+			// clear lost slots; never skip an invalid living/current identity.
+			if (patrolSite && role > 0)
+				continue;
 			return false;
+		}
 		for (int previous = 0; previous < role; ++previous)
 			if (members[previous] == members[role])
 				return false;
@@ -1509,7 +1516,10 @@ bool AICreatureController::getCalmPatrolEscorts(std::vector<CreatureObject *> & 
 			return false;
 	}
 
-	// Publish only the complete current roster. Never retain pointers or a cap.
+	if (patrolSite && validated.size() < 2)
+		return false;
+
+	// Publish only validated surviving roles. Never retain pointers or a cap.
 	escorts.swap(validated);
 	return true;
 }
