@@ -1533,9 +1533,23 @@ void AICreatureController::moveCreature( CellProperty const * newCell, Vector co
 		CreatureObject const * const mount = getCalmMountedPatrolMount();
 		float const moveRadius = mount ? std::max(getCreatureRadius(), mount->getRadius()) : 0.05f;
 		CanMoveResult result = CollisionWorld::canMove(getCreature(),inNewPosition,moveRadius,false,true,false);
-		// Vehicles keep stock HitObstacle acceptance; animal patrols still refuse it.
-		bool const strictMountedRefusal = mount
+		// Vehicles and explicitly opted-in sites accept stock HitObstacle.
+		// Every other calm animal patrol retains strict refusal.
+		bool strictMountedRefusal = mount
 			&& !GameObjectTypes::isTypeOf(mount->getGameObjectType(), SharedObjectTemplate::GOT_vehicle);
+		if (strictMountedRefusal)
+		{
+			NetworkId coordinatorId;
+			if (getCreature()->getObjVars().getItem("npcMountSquad.coordinator", coordinatorId))
+			{
+				Object * const object = NetworkIdManager::getObjectById(coordinatorId);
+				ServerObject const * const coordinator = object ? object->asServerObject() : nullptr;
+				int stockObstacles = 0;
+				if (coordinator && coordinator->getObjVars().getItem("npcMountPatrol.stockObstacles", stockObstacles)
+					&& stockObstacles == 1)
+					strictMountedRefusal = false;
+			}
+		}
 
 		if((result == CMR_MoveOK) || (!strictMountedRefusal && result == CMR_HitObstacle))
 		{
