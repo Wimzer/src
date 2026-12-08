@@ -119,6 +119,7 @@
 #include "sharedNetworkMessages/MessageQueueSocial.h"
 #include "sharedNetworkMessages/MessageQueueSpatialChat.h"
 #include "sharedNetworkMessages/ObjectChannelMessages.h"
+#include "sharedNetworkMessages/UpdateTransformMessage.h"
 #include "sharedObject/AlterResult.h"
 #include "sharedObject/AlterScheduler.h"
 #include "sharedObject/Appearance.h"
@@ -3372,6 +3373,39 @@ bool ServerObject::getSendToClient() const
 
 //-----------------------------------------------------------------------
 
+namespace
+{
+	// Temporary run-69 follow-up: only the observed Mos Eisley 1 mount, and only
+	// packets with at least one eligible recipient. No recipient IDs are logged.
+	void logMosEisleyPatrolFacing(ServerObject const & owner, GameNetworkMessage const & message, bool reliable)
+	{
+		static unsigned remaining = 2048;
+		static unsigned long const transformType = MessageDispatch::MessageBase::makeMessageTypeFromString("UpdateTransformMessage");
+		if (!remaining || message.getType() != transformType)
+			return;
+
+		CreatureObject const * const mount = owner.asCreatureObject();
+		std::string spawner;
+		if (!mount || !mount->getObjVars().getItem("npcMount.mountSpawner", spawner) || spawner != "1095662")
+			return;
+
+		CreatureObject const * const rider = mount->getPrimaryMountingRider();
+		if (!rider || rider->isPlayerControlled() || rider->getMountedCreature() != mount)
+			return;
+
+		UpdateTransformMessage const & packet = static_cast<UpdateTransformMessage const &>(message);
+		Transform const sent = packet.getTransform();
+		Vector const position = sent.getPosition_p();
+		Vector const riderPosition = rider->getPosition_p();
+		--remaining;
+		LOG("npc_mount_squad", ("[DEBUG-patrol-facing] event=facingProbePacket squad=1095662 mount=%s rider=%s ms=%lu seq=%d reliable=%d x=%.2f y=%.2f z=%.2f yaw=%.4f speed=%d riderX=%.3f riderY=%.3f riderZ=%.3f riderYaw=%.4f remaining=%u",
+			mount->getNetworkId().getValueString().c_str(), rider->getNetworkId().getValueString().c_str(),
+			static_cast<unsigned long>(Clock::timeMs()), packet.getSequenceNumber(), reliable ? 1 : 0,
+			position.x, position.y, position.z, sent.getLocalFrameK_p().theta(), static_cast<int>(packet.getSpeed()),
+			riderPosition.x, riderPosition.y, riderPosition.z, rider->getTransform_o2p().getLocalFrameK_p().theta(), remaining));
+	}
+}
+
 void ServerObject::sendToClientsInUpdateRange(const GameNetworkMessage & message, bool reliable, bool includeSelf) const
 {
 	std::set<Client *> const &clients = getObservers();
@@ -3494,6 +3528,9 @@ void ServerObject::sendToClientsInUpdateRange(const GameNetworkMessage & message
 		GameClientMessage const msg((*connIter).second, reliable, message);
 		(*connIter).first->send(msg, reliable);
 	}
+
+	if (!tmpDistributionList.empty())
+		logMosEisleyPatrolFacing(*this, message, reliable);
 
 	DistributionListStack::release();
 }
