@@ -609,7 +609,7 @@ float AiMovementWaypoint::getDesiredSpeed ( void ) const
 			result = creatureOwner->getWalkSpeed() * computeMovementModifier(creatureOwner);
 			if (m_controller->getCalmMountedPatrolMount() && std::isfinite(result) && result > 0.0f)
 			{
-				// Trail squads use the column's 65% cruise, leaving full-walk
+				// Trail squads use a 60% cruise (user, 2026-12-08), leaving full-walk
 				// catch-up room through bends. Legacy squads and unconfirmed
 				// rosters retain the existing 75% fallback.
 				float slowest = result;
@@ -636,7 +636,7 @@ float AiMovementWaypoint::getDesiredSpeed ( void ) const
 					{
 						slowest = candidate;
 						if (escorts.size() > 2)
-							pace = 0.65f;
+							pace = 0.60f;
 					}
 				}
 				result = pace * slowest;
