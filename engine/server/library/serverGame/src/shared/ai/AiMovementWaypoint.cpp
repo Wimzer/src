@@ -609,10 +609,11 @@ float AiMovementWaypoint::getDesiredSpeed ( void ) const
 			result = creatureOwner->getWalkSpeed() * computeMovementModifier(creatureOwner);
 			if (m_controller->getCalmMountedPatrolMount() && std::isfinite(result) && result > 0.0f)
 			{
-				// All calm mounted patrols use the same 75% walking pace.
-				// Confirmed escorts can lower the base speed; escorts themselves
-				// still have their full walk speed available to catch up.
+				// Trail squads use the column's 65% cruise, leaving full-walk
+				// catch-up room through bends. Legacy squads and unconfirmed
+				// rosters retain the existing 75% fallback.
 				float slowest = result;
+				float pace = 0.75f;
 				std::vector<CreatureObject *> escorts;
 				if (m_controller->getCalmPatrolEscorts(escorts))
 				{
@@ -634,9 +635,11 @@ float AiMovementWaypoint::getDesiredSpeed ( void ) const
 					if (valid)
 					{
 						slowest = candidate;
+						if (escorts.size() > 2)
+							pace = 0.65f;
 					}
 				}
-				result = 0.75f * slowest;
+				result = pace * slowest;
 			}
 		}
 	}
