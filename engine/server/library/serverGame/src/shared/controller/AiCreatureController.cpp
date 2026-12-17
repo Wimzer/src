@@ -1424,6 +1424,33 @@ float AICreatureController::getPatrolNavigationRadius() const
 
 // ----------------------------------------------------------------------
 
+CanMoveResult AICreatureController::checkPatrolClearance(Vector const & goal, float legacyRadius, bool checkY, CanMoveResult & stockResult) const
+{
+	CreatureObject const * const mount = getCalmMountedPatrolMount();
+	stockResult = CMR_Invalid; // Stock-radius query not run on the legacy branches.
+	if (!mount)
+		return CollisionWorld::canMove(getCreature(), goal, legacyRadius, checkY, true, false);
+	float const mountRadius = std::max(getCreatureRadius(), mount->getRadius());
+	if (GameObjectTypes::isTypeOf(mount->getGameObjectType(), SharedObjectTemplate::GOT_vehicle))
+		return CollisionWorld::canMove(getCreature(), goal, mountRadius, checkY, true, false);
+
+	// Animal patrol floor traversal uses stock moveCreature's 0.05 footprint,
+	// including path cuts. Other actors retain each call site's legacy radius.
+	stockResult = CollisionWorld::canMove(getCreature(), goal, 0.05f, checkY, true, false);
+	if (stockResult != CMR_MoveOK && stockResult != CMR_HitObstacle)
+		return stockResult;
+
+	CanMoveResult const mountResult = CollisionWorld::canMove(getCreature(), goal, mountRadius, checkY, true, false);
+	// In the world cell canMove tests terrain and solid extents before floors;
+	// the solid sweep covers static/barrier objects across cells. A subsequent
+	// broad floor edge cannot mask those obstacles, so no second sweep is needed.
+	// Only the stock footprint may veto a floor/portal transition, including
+	// floor-recursion errors. The broad query contributes obstacles only.
+	return mountResult == CMR_HitObstacle ? mountResult : stockResult;
+}
+
+// ----------------------------------------------------------------------
+
 bool AICreatureController::getCalmPatrolEscorts(std::vector<CreatureObject *> & escorts) const
 {
 	escorts.clear();
@@ -1531,12 +1558,13 @@ void AICreatureController::moveCreature( CellProperty const * newCell, Vector co
 	if(testMove)
 	{
 		CreatureObject const * const mount = getCalmMountedPatrolMount();
-		float const moveRadius = mount ? std::max(getCreatureRadius(), mount->getRadius()) : 0.05f;
-		CanMoveResult result = CollisionWorld::canMove(getCreature(),inNewPosition,moveRadius,false,true,false);
+		CanMoveResult stockResult;
+		CanMoveResult result = checkPatrolClearance(inNewPosition, 0.05f, false, stockResult);
 		// Vehicles and explicitly opted-in sites accept stock HitObstacle.
 		// Every other calm animal patrol retains strict refusal.
-		bool strictMountedRefusal = mount
+		bool const splitFloorRadius = mount
 			&& !GameObjectTypes::isTypeOf(mount->getGameObjectType(), SharedObjectTemplate::GOT_vehicle);
+		bool strictMountedRefusal = splitFloorRadius;
 		if (strictMountedRefusal)
 		{
 			NetworkId coordinatorId;
@@ -1560,8 +1588,9 @@ void AICreatureController::moveCreature( CellProperty const * newCell, Vector co
 			if (mount && m_stuckCounter == 0)
 			{
 				Vector const at = getCreature()->getPosition_w();
-				LOG("npc_mount_squad", ("event=stepRefused rider=%s result=%d x=%.1f z=%.1f",
-					getCreature()->getNetworkId().getValueString().c_str(), static_cast<int>(result), at.x, at.z));
+				LOG("npc_mount_squad", ("event=stepRefused rider=%s result=%d stockResult=%d x=%.1f z=%.1f",
+					getCreature()->getNetworkId().getValueString().c_str(), static_cast<int>(result),
+					splitFloorRadius ? static_cast<int>(stockResult) : -1, at.x, at.z));
 			}
 			m_stuckCounter++;
 

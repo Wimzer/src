@@ -352,12 +352,11 @@ AiStateResult AiMovementPathFollow::cutPath()
 
 		if (delta.magnitudeSquared() < sqr(s_maxCutDistance))
 		{
-			float const moveRadius = m_controller->getPatrolNavigationRadius();
+			float const stockRadius = creatureOwner->getRadius();
 			bool const checkY = true;
-			bool const checkFlora = true; // statics
-			bool const checkFauna = false; // dynamics
+			CanMoveResult stockResult;
 
-			if (CollisionWorld::canMove(creatureOwner, finalPosition_p, moveRadius, checkY, checkFlora, checkFauna) == CMR_MoveOK)
+			if (m_controller->checkPatrolClearance(finalPosition_p, stockRadius, checkY, stockResult) == CMR_MoveOK)
 			{
 				// Since we can move to the final path location, remove
 				// all path locations except the final one
@@ -386,12 +385,11 @@ AiStateResult AiMovementPathFollow::cutPath()
 			if (iterPath->isCuttable())
 			{
 				Vector const finalPosition_p = iterPath->getPosition_p(m_controller->getCreatureCell());
-				float const moveRadius = m_controller->getPatrolNavigationRadius();
+				float const stockRadius = creatureOwner->getRadius();
 				bool const checkY = true;
-				bool const checkFlora = true; // statics
-				bool const checkFauna = false; // dynamics
+				CanMoveResult stockResult;
 
-				if (CollisionWorld::canMove(creatureOwner, finalPosition_p, moveRadius, checkY, checkFlora, checkFauna) == CMR_MoveOK)
+				if (m_controller->checkPatrolClearance(finalPosition_p, stockRadius, checkY, stockResult) == CMR_MoveOK)
 				{
 					popNodeFront();
 				}

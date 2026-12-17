@@ -15,6 +15,7 @@
 #include "serverGame/AiMovementBase.h"
 #include "serverGame/CreatureController.h"
 #include "serverGame/ServerCreatureObjectTemplate.h"
+#include "sharedCollision/CollisionEnums.h"
 #include "sharedFoundation/MessageQueue.h"
 #include "sharedGame/SharedCreatureObjectTemplate.h"
 #include "sharedUtility/Location.h"
@@ -124,6 +125,7 @@ public:
 	// Navigation only: never use this footprint for combat/follow separation.
 	CreatureObject const * getCalmMountedPatrolMount() const;
 	float                getPatrolNavigationRadius() const;
+	CanMoveResult        checkPatrolClearance(Vector const & goal, float legacyRadius, bool checkY, CanMoveResult & stockResult) const;
 	bool                 getCalmPatrolEscorts(std::vector<CreatureObject *> & escorts) const;
 
 	// ----------
